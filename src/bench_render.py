@@ -16,6 +16,10 @@ from pathlib import Path
 
 import bpy
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from annotate import setup_cycles_device  # noqa: E402
+
 
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -29,28 +33,6 @@ def parse_args():
     p.add_argument("--frames", type=int, default=3)
     p.add_argument("--out-dir", required=True)
     return p.parse_args(argv)
-
-
-def setup_cycles_device(device):
-    """Enable every device of the requested backend; return their names."""
-    scene = bpy.context.scene
-    if device == "CPU":
-        scene.cycles.device = "CPU"
-        return ["CPU"]
-    prefs = bpy.context.preferences.addons["cycles"].preferences
-    prefs.compute_device_type = device
-    prefs.refresh_devices()
-    used = []
-    for d in prefs.devices:
-        d.use = d.type == device
-        if d.use:
-            used.append(d.name)
-    if not used:
-        raise SystemExit(
-            f"[bench] no {device} device found: {[(d.name, d.type) for d in prefs.devices]}"
-        )
-    scene.cycles.device = "GPU"
-    return used
 
 
 def peak_rss_gb():

@@ -324,6 +324,28 @@ def _vec(a):
     return Vector((float(a[0]), float(a[1]), float(a[2])))
 
 
+def setup_cycles_device(device: str) -> list[str]:
+    """Enable every Cycles device of one backend (CPU, CUDA, OPTIX); return their names."""
+    import bpy
+
+    scene = bpy.context.scene
+    if device == "CPU":
+        scene.cycles.device = "CPU"
+        return ["CPU"]
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    prefs.compute_device_type = device
+    prefs.refresh_devices()
+    used = []
+    for d in prefs.devices:
+        d.use = d.type == device
+        if d.use:
+            used.append(d.name)
+    if not used:
+        raise SystemExit(f"no {device} device found: {[(d.name, d.type) for d in prefs.devices]}")
+    scene.cycles.device = "GPU"
+    return used
+
+
 def setup_depth_output(directory: Path) -> None:
     """Compositor: Render Layers Depth -> single-layer float EXR next to the RGB frame."""
     import bpy
@@ -399,6 +421,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--side", default="left", choices=["left", "right"])
     p.add_argument("--radius", type=float, default=2.0, help="Label trusses within this range (m)")
     p.add_argument("--samples", type=int, default=32)
+    p.add_argument("--device", default="CPU", choices=["CPU", "CUDA", "OPTIX"])
     p.add_argument("--no-rgb", action="store_true", help="Skip the Cycles frame (labels only)")
     p.add_argument("--out", type=Path, required=True)
     return p.parse_args(argv)
@@ -434,6 +457,7 @@ def main(argv: list[str] | None = None) -> None:
     sc.render.image_settings.file_format = "PNG"
     if not args.no_rgb:
         sc.render.engine = "CYCLES"
+        devices = setup_cycles_device(args.device)
         sc.cycles.samples = args.samples
         sc.cycles.use_denoising = True
         setup_depth_output(out)
@@ -472,6 +496,8 @@ def main(argv: list[str] | None = None) -> None:
         "label_radius_m": args.radius,
         "render": {
             "samples": None if args.no_rgb else args.samples,
+            "device": None if args.no_rgb else args.device,
+            "devices_used": None if args.no_rgb else devices,
             "blender": bpy.app.version_string,
         },
         "trusses": trusses,

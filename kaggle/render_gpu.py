@@ -1,25 +1,27 @@
-"""Kaggle GPU runner: fetch Blender, clone the repo, render with the pipeline scripts.
+"""Kaggle GPU runner: fetch Blender, clone the repo, time the GPU, then build a dataset.
 
-Edit RUNS to choose what to render. Outputs land in /kaggle/working/<run name>/.
+Edit RUNS (timing) and SEEDS (dataset). Outputs land in /kaggle/working/.
 Push with:  kaggle kernels push -p kaggle
 """
 
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
 BLENDER_URL = "https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz"
 REPO = "https://github.com/androtschii/Harvix.git"
-BRANCH = "feat/gpu-bench"
+BRANCH = "main"
 INPUT = Path("/kaggle/input")
 WORK = Path("/kaggle/working")
 TMP = Path("/tmp/harvix")
 
 RUNS = {
     "bench_cuda": ["src/bench_render.py", "--device", "CUDA", "--frames", "3"],
-    "bench_optix": ["src/bench_render.py", "--device", "OPTIX", "--frames", "3"],
 }
+SEEDS = "0:200"  # dataset seeds; generate.py skips seeds already done if the kernel is re-run
+DEVICE = "CUDA"
 # A hung render otherwise burns the whole 12 h GPU session (seen three times).
 RUN_TIMEOUT_S = 20 * 60
 
@@ -74,6 +76,15 @@ def main():
                 f"[runner] {name} exited with {code} (killed after {RUN_TIMEOUT_S} s if -9)",
                 flush=True,
             )
+
+    # Dataset: generate.py runs one Blender process per seed (its own per-sample timeout).
+    ds = WORK / "dataset"
+    gen = [sys.executable, "src/generate.py", "--seeds", SEEDS, "--out", str(ds)]
+    gen += ["--device", DEVICE, "--blender", str(blender)]
+    print("$", " ".join(gen), flush=True)
+    subprocess.run(gen, cwd=repo)
+    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "numpy", "pillow"])
+    subprocess.run([sys.executable, "src/validate.py", str(ds), "--overlays", "16"], cwd=repo)
 
 
 if __name__ == "__main__":
