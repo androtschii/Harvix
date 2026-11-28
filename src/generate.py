@@ -81,7 +81,8 @@ def merge_coco(samples: list[dict]) -> dict:
 def blender_cmd(args: argparse.Namespace, seed: int, sample_dir: Path) -> list[str]:
     cmd = [args.blender, "-b", str(args.blend), "--python", str(ROOT / "src" / "annotate.py")]
     cmd += ["--", "--seed", str(seed), "--side", side_for(seed, args.side)]
-    cmd += ["--radius", str(args.radius), "--samples", str(args.samples), "--out", str(sample_dir)]
+    cmd += ["--radius", str(args.radius), "--samples", str(args.samples), "--device", args.device]
+    cmd += ["--out", str(sample_dir)]
     return cmd
 
 
@@ -113,6 +114,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--side", default="alternate", choices=["alternate", "left", "right"])
     p.add_argument("--radius", type=float, default=2.0)
     p.add_argument("--samples", type=int, default=32)
+    p.add_argument("--device", default="CPU", choices=["CPU", "CUDA", "OPTIX"])
     p.add_argument("--timeout", type=int, default=1800, help="Seconds per sample before giving up")
     p.add_argument("--blender", default="blender")
     p.add_argument("--blend", type=Path, default=ROOT / "assets" / "Harvix_Greenhouse.blend")
