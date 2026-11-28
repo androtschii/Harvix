@@ -3,6 +3,7 @@ import math
 
 import pytest
 
+import randomize
 from randomize import (
     ENVELOPE,
     RIPE_SHIFT,
@@ -81,3 +82,41 @@ def test_parse_args():
     args = parse_args([])
     assert (args.seed, args.side, args.render) == (0, "left", None)
     assert parse_args(["--seed", "12", "--side", "right"]).seed == 12
+
+
+def test_night_share_and_settings(spec):
+    samples = [sample(i, spec) for i in range(500)]
+    nights = [s for s in samples if s["night"]]
+    assert 0.22 < len(nights) / len(samples) < 0.38
+    for s in nights:
+        assert s["light"]["sun_energy"] == 0.0
+        assert s["night"]["lamp"] in randomize.LAMP_COLOURS
+        lo, hi = randomize.LAMP_ENERGY_W
+        assert lo <= s["night"]["lamp_energy_w"] <= hi
+        lo, hi = randomize.NIGHT_WORLD_STRENGTH
+        assert lo <= s["light"]["world_strength"] <= hi
+    assert all(s["night"] is None for s in samples if s not in nights)
+
+
+def test_night_does_not_change_robot_or_pose(spec, monkeypatch):
+    monkeypatch.setattr(randomize, "NIGHT_SHARE", 0.0)
+    day = sample(11, spec)
+    monkeypatch.setattr(randomize, "NIGHT_SHARE", 1.0)
+    night = sample(11, spec)
+    assert night["night"] and not day["night"]
+    for key in ("robot", "pose", "walls", "ripe_shift"):
+        assert night[key] == day[key]
+
+
+def test_lamp_grid_is_fixed_in_the_greenhouse():
+    lamps = randomize.lamp_grid(13, 50.0)
+    sx, sy = randomize.LAMP_SPACING_M
+    rx, ry = randomize.LAMP_REACH_M
+    assert len(lamps) == 5 * 14
+    for x, y, z in lamps:
+        assert x % sx == 0 and y % sy == 0  # on the greenhouse grid, not on the robot
+        assert abs(x - 13) <= rx and abs(y - 50.0) <= ry
+        assert z == randomize.LAMP_HEIGHT_M
+    assert set(randomize.lamp_grid(13, 50.4)) <= set(randomize.lamp_grid(13, 50.0)) | set(
+        randomize.lamp_grid(13, 54.0)
+    )

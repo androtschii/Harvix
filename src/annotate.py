@@ -41,6 +41,10 @@ RIPE_OFFSET = 0.1  # per-truss spread around the sample-wide shift
 FRUIT_MAT, STALK_MAT = 0, 1
 PLANT_MATCH_M = 0.05
 CUT_VISIBLE_TOL_M = 0.03  # depth vs cut-point z; peduncles are ~5 mm thick
+# Stakeholder: the peduncle is cut 2 cm from the stem. The stem junction is the top of the
+# peduncle geometry; the cut point is the centre of the peduncle cross-section 2 cm from it.
+CUT_FROM_STEM_M = 0.02
+CUT_RING_TOL_M = 0.003
 
 
 # ---------- pure helpers ----------
@@ -125,6 +129,26 @@ def ripeness(fruit_ripe, shift: float, offset: float) -> float:
     """
     vals = np.asarray(fruit_ripe, dtype=np.float64)
     return float(np.clip(vals + offset + shift, 0.0, 1.0).mean())
+
+
+def cut_point_from_stalk(
+    stalk_w: np.ndarray, dist: float = CUT_FROM_STEM_M, tol: float = CUT_RING_TOL_M
+) -> np.ndarray:
+    """Cut point on the peduncle `dist` metres from the stem junction (its highest vertex).
+
+    Averages the stalk vertices on a ring `dist` from the junction, which lands on the peduncle's
+    centre line. With no vertex on the ring (sparse geometry), takes the first vertex at least
+    `dist` away, so the cut never falls back onto the stem itself; the farthest vertex otherwise.
+    """
+    junction = stalk_w[np.argmax(stalk_w[:, 2])]
+    d = np.linalg.norm(stalk_w - junction, axis=1)
+    ring = np.abs(d - dist) <= tol
+    if ring.any():
+        return stalk_w[ring].mean(axis=0)
+    beyond = np.flatnonzero(d >= dist)
+    if beyond.size:
+        return stalk_w[beyond[np.argmin(d[beyond])]]
+    return stalk_w[np.argmax(d)]
 
 
 def cut_point_visible(depth_m: np.ndarray, uv, z: float, tol: float = CUT_VISIBLE_TOL_M):
@@ -303,7 +327,7 @@ def realize(plants: dict, seed: int, ripe_shift: float, cam, tcp, K) -> list[dic
 
             m = np.array(Matrix(mw))
             stalk_w = st["stalk"] @ m[:3, :3].T + m[:3, 3]
-            cut_w = stalk_w[np.argmax(stalk_w[:, 2])]  # top of the peduncle, where it is cut
+            cut_w = cut_point_from_stalk(stalk_w)
             center_w = m[:3, :3] @ st["center"] + m[:3, 3]
             cut_cam = blender_to_opencv(to_cam @ _vec(cut_w))
             uv = project(K, cut_cam)
@@ -438,7 +462,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     import bpy
 
-    from randomize import apply_light, apply_ripe_shift, apply_robot, sample
+    from randomize import apply_light, apply_night, apply_ripe_shift, apply_robot, sample
     from robot_control import load_spec
 
     args = parse_args(argv)
@@ -449,6 +473,7 @@ def main(argv: list[str] | None = None) -> None:
     params = sample(args.seed, spec)
     apply_robot(params, spec)
     apply_light(params["light"])
+    apply_night(params)
     apply_ripe_shift(params["ripe_shift"])
     add_ripe_offset_hook()
     cam_spec = CameraSpec()
@@ -502,6 +527,7 @@ def main(argv: list[str] | None = None) -> None:
             "world_from_cam": [list(r) for r in cam.matrix_world],
         },
         "label_radius_m": args.radius,
+        "cut_from_stem_m": CUT_FROM_STEM_M,
         "render": {
             "samples": None if args.no_rgb else args.samples,
             "device": None if args.no_rgb else args.device,

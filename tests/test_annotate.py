@@ -6,6 +6,7 @@ from annotate import (
     RIPE_THRESHOLD,
     bbox_xywh,
     build_annotations,
+    cut_point_from_stalk,
     cut_point_visible,
     decode_ids,
     depth_to_mm16,
@@ -165,3 +166,31 @@ def test_cut_point_just_outside_the_image_is_none():
     assert cut_point_visible(depth, (-0.6, 5.0), 2.0) is None
     assert cut_point_visible(depth, (5.0, -0.2), 2.0) is None
     assert cut_point_visible(depth, (0.2, 5.0), 2.0) is True
+
+
+def _tube(start, direction, length=0.1, radius=0.0025, step=0.002):
+    """Surface points of a straight peduncle-like tube, rings every `step` metres."""
+    d = np.asarray(direction, dtype=float)
+    d /= np.linalg.norm(d)
+    a = np.cross(d, [1.0, 0.0, 0.0])
+    a /= np.linalg.norm(a)
+    b = np.cross(d, a)
+    pts = []
+    for t in np.arange(0.0, length, step):
+        centre = np.asarray(start) + t * d
+        for ang in np.linspace(0, 2 * np.pi, 8, endpoint=False):
+            pts.append(centre + radius * (np.cos(ang) * a + np.sin(ang) * b))
+    return np.array(pts)
+
+
+def test_cut_point_is_2cm_along_the_peduncle_from_the_stem():
+    start, direction = np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.6, -0.8])
+    cut = cut_point_from_stalk(_tube(start, direction))
+    on_axis = start + 0.02 * direction  # direction is already unit length
+    assert np.linalg.norm(cut - on_axis) < 0.004  # within a few mm of the peduncle axis at 2 cm
+    assert cut[2] < start[2]  # below the junction
+
+
+def test_cut_point_falls_back_to_the_closest_vertex():
+    sparse = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 0.95], [0.0, 0.0, 0.9]])  # nothing near 2 cm
+    assert cut_point_from_stalk(sparse).tolist() == [0.0, 0.0, 0.95]

@@ -126,6 +126,9 @@ def summarize(coco: dict, meta: dict[int, dict]) -> dict:
         "lanes_used": len({m["robot"]["lane_x"] for m in meta.values()}),
         "y_range_m": rng(m["robot"]["y"] for m in meta.values()),
         "sun_elevation_deg": rng(m["light"]["sun_elevation_deg"] for m in meta.values()),
+        "night_share": round(
+            sum(bool(m.get("night")) for m in meta.values()) / max(len(meta), 1), 3
+        ),
         "ripe_shift": rng(m["ripe_shift"] for m in meta.values()),
     }
 
