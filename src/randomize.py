@@ -33,6 +33,16 @@ WORLD_STRENGTH = (0.6, 1.4)
 EXPOSURE = (-0.7, 0.7)
 # Scene fruit is mostly ripe (0.92-1.0); shifting down yields turning and unripe trusses too.
 RIPE_SHIFT = (-0.6, 0.05)
+# Night work under supplementary lighting (stakeholder: "a plus"). Drawn after every daytime value,
+# so a seed keeps its robot place and arm pose whether or not it turns out to be a night sample.
+NIGHT_SHARE = 0.3
+LAMP_COLOURS = {"hps": (1.0, 0.55, 0.22), "led": (1.0, 0.3, 0.85)}  # sodium orange, red+blue LED
+LAMP_ENERGY_W = (200.0, 800.0)  # per fixture, Blender watts; 300-900 W test renders all read well
+LAMP_HEIGHT_M = 6.3  # about 1 m below the 7.4 m gutters
+LAMP_SPACING_M = (4.0, 4.0)  # fixed fixture grid in the greenhouse: x across rows, y along them
+LAMP_REACH_M = (10.0, 26.0)  # only fixtures this close to the robot are added; the rest stay unseen
+NIGHT_WORLD_STRENGTH = (0.005, 0.03)
+NIGHT_EXPOSURE = (-0.3, 0.7)
 
 
 def _u(rng: random.Random, lo_hi: tuple[float, float]) -> float:
@@ -65,7 +75,7 @@ def sample(seed: int, spec: dict) -> dict:
     lane = rng.choice(RAIL_LANES)
     y = round(rng.uniform(*Y_RANGE), 4)
     pose, walls = sample_pose(rng, spec)
-    return {
+    params = {
         "seed": seed,
         "robot": {"lane_x": lane, "y": y},
         "pose": pose,
@@ -79,7 +89,26 @@ def sample(seed: int, spec: dict) -> dict:
             "exposure": _u(rng, EXPOSURE),
         },
         "ripe_shift": _u(rng, RIPE_SHIFT),
+        "night": None,
     }
+    if rng.random() < NIGHT_SHARE:
+        params["night"] = {
+            "lamp": rng.choice(sorted(LAMP_COLOURS)),
+            "lamp_energy_w": _u(rng, LAMP_ENERGY_W),
+        }
+        light = params["light"]
+        light["sun_energy"] = 0.0
+        light["world_strength"] = _u(rng, NIGHT_WORLD_STRENGTH)
+        light["exposure"] = _u(rng, NIGHT_EXPOSURE)
+    return params
+
+
+def lamp_grid(lane_x: float, y: float) -> list[tuple[float, float, float]]:
+    """Fixture positions on the greenhouse's fixed lamp grid, within reach of the robot."""
+    (sx, sy), (rx, ry) = LAMP_SPACING_M, LAMP_REACH_M
+    xs = range(math.ceil((lane_x - rx) / sx), math.floor((lane_x + rx) / sx) + 1)
+    ys = range(math.ceil((y - ry) / sy), math.floor((y + ry) / sy) + 1)
+    return [(i * sx, j * sy, LAMP_HEIGHT_M) for i in xs for j in ys]
 
 
 def sun_direction(elevation_deg: float, azimuth_deg: float) -> tuple[float, float, float]:
@@ -114,6 +143,24 @@ def apply_light(light: dict) -> None:
     background = next(n for n in nodes if n.type == "BACKGROUND")
     background.inputs["Strength"].default_value = light["world_strength"]
     scene.view_settings.exposure = light["exposure"]
+
+
+def apply_night(params: dict) -> None:
+    """Add area-light fixtures above the crop for a night sample; apply_light dims sun and sky."""
+    import bpy
+
+    night = params.get("night")
+    if not night:
+        return
+    data = bpy.data.lights.new("HX_lamp", "AREA")
+    data.shape = "RECTANGLE"
+    data.size, data.size_y = 0.6, 0.25
+    data.color = LAMP_COLOURS[night["lamp"]]
+    data.energy = night["lamp_energy_w"]
+    for k, pos in enumerate(lamp_grid(params["robot"]["lane_x"], params["robot"]["y"])):
+        ob = bpy.data.objects.new(f"HX_lamp_{k:03d}", data)  # area lights face down by default
+        ob.location = pos
+        bpy.context.scene.collection.objects.link(ob)
 
 
 def apply_ripe_shift(shift: float, material: str = "CROP_V3_fruit") -> None:
@@ -161,6 +208,7 @@ def main(argv: list[str] | None = None) -> None:
     params = sample(args.seed, spec)
     apply_robot(params, spec)
     apply_light(params["light"])
+    apply_night(params)
     apply_ripe_shift(params["ripe_shift"])
     cam = add_camera("H01", args.side, CameraSpec())
     point_instancers_at(cam)

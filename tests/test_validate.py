@@ -101,6 +101,7 @@ def test_summarize():
     assert s["visible_of_realized"] == round(3 / 8, 3)
     assert s["sides"] == {"right": 1, "left": 1}
     assert s["lanes_used"] == 2
+    assert s["night_share"] == 0
 
 
 def test_validate_end_to_end(tmp_path):
