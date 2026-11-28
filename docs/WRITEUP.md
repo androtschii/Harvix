@@ -67,10 +67,11 @@ checks between arm and canopy are also not done.
 2. **Visual review (done).** Overlays show mask outlines, cut points and ripeness on the image. Trusses
    labelled 0.0–0.1 look green, 0.5–0.7 orange, 0.83–0.98 red.
 3. **Distribution checks (in the report).** Trusses per image, ripe share, size, cut-point visibility, and
-   lane, side and light coverage. In the 30-sample set:
-   - only a few percent of trusses are ripe, set by the ripeness shift range;
-   - about 70 % of cut points are visible.
-   Both should be matched to real harvest conditions.
+   lane, side and light coverage. In the 30-sample set (946 trusses, 31 per image):
+   - only 5 % of trusses are ripe, set by the ripeness shift range;
+   - 69 % of cut points are visible;
+   - frames with a low, down-tilted arm show mostly the gutter.
+   All three should be matched to real harvest conditions.
 4. **The test that matters: sim-to-real.**
    - Train a small segmentation model (for example YOLO-seg) on the synthetic set.
    - Evaluate it on real tomato peduncle images (a public Roboflow set) and on a few hundred labelled Harvix
