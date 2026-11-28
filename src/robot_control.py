@@ -119,13 +119,17 @@ def stale_joints(root, pose: dict, tol: float = 1e-6) -> list[str]:
 
     dg = bpy.context.evaluated_depsgraph_get()
     prefix = "" if root.name == "HV_ROOT" else f"{root.name}_"  # robot file vs greenhouse
-    stale = []
+    stale, checked = [], 0
     for joint, val in pose.items():
         link = bpy.data.objects.get(f"{prefix}DESIGN_J_{joint}")
         if link is None or "hv_q" not in link:
             continue
+        checked += 1
         if abs(link.evaluated_get(dg)["hv_q"] - val) > tol:
             stale.append(joint)
+    if pose and not checked:
+        # Without this, a renamed root or rig would pass the check without checking anything.
+        raise RuntimeError(f"No joint links with 'hv_q' found for root {root.name!r}")
     return stale
 
 

@@ -49,11 +49,32 @@ def stem(seed: int) -> str:
     return f"{seed:06d}"
 
 
-def done_seeds(metadata_path: Path) -> set[int]:
+def read_metadata(metadata_path: Path) -> dict[int, dict]:
+    """Seed -> metadata. A later line for the same seed wins; unreadable lines are skipped.
+
+    A process killed mid-append leaves a truncated last line; that seed is simply rendered again.
+    """
     if not metadata_path.exists():
-        return set()
-    lines = metadata_path.read_text(encoding="utf-8").splitlines()
-    return {json.loads(line)["seed"] for line in lines if line.strip()}
+        return {}
+    meta = {}
+    for line in metadata_path.read_text(encoding="utf-8").splitlines():
+        try:
+            m = json.loads(line)
+            meta[m["seed"]] = m
+        except (json.JSONDecodeError, KeyError, TypeError):
+            continue
+    return meta
+
+
+def done_seeds(metadata_path: Path) -> set[int]:
+    return set(read_metadata(metadata_path))
+
+
+def rewrite_metadata(metadata_path: Path) -> None:
+    """Drop unreadable lines and duplicate seeds, sorted by seed."""
+    meta = read_metadata(metadata_path)
+    lines = [json.dumps(meta[s]) + "\n" for s in sorted(meta)]
+    metadata_path.write_text("".join(lines), encoding="utf-8")
 
 
 def merge_coco(samples: list[dict]) -> dict:
@@ -79,7 +100,14 @@ def merge_coco(samples: list[dict]) -> dict:
 
 
 def blender_cmd(args: argparse.Namespace, seed: int, sample_dir: Path) -> list[str]:
-    cmd = [args.blender, "-b", str(args.blend), "--python", str(ROOT / "src" / "annotate.py")]
+    cmd = [
+        args.blender,
+        "-b",
+        str(args.blend),
+        "--python-exit-code",
+        "1",
+    ]  # Blender exits 0 otherwise
+    cmd += ["--python", str(ROOT / "src" / "annotate.py")]
     cmd += ["--", "--seed", str(seed), "--side", side_for(seed, args.side)]
     cmd += ["--radius", str(args.radius), "--samples", str(args.samples), "--device", args.device]
     cmd += ["--out", str(sample_dir)]
@@ -95,8 +123,11 @@ def collect_sample(out: Path, sample_dir: Path, seed: int) -> None:
             (out / kind).mkdir(parents=True, exist_ok=True)
             shutil.move(str(src), out / kind / f"{stem(seed)}{ext}")
     meta = json.loads((sample_dir / "metadata.json").read_text(encoding="utf-8"))
-    with (out / "metadata.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps(meta) + "\n")
+    path = out / "metadata.jsonl"
+    # After a killed write the last line has no newline; start a fresh line so this one stays valid.
+    broken_tail = path.exists() and path.stat().st_size and not path.read_bytes().endswith(b"\n")
+    with path.open("a", encoding="utf-8") as f:
+        f.write(("\n" if broken_tail else "") + json.dumps(meta) + "\n")
     shutil.rmtree(sample_dir)
 
 
@@ -116,6 +147,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--samples", type=int, default=32)
     p.add_argument("--device", default="CPU", choices=["CPU", "CUDA", "OPTIX"])
     p.add_argument("--timeout", type=int, default=1800, help="Seconds per sample before giving up")
+    p.add_argument(
+        "--budget-min", type=float, help="Stop starting new seeds after this many minutes"
+    )
     p.add_argument("--blender", default="blender")
     p.add_argument("--blend", type=Path, default=ROOT / "assets" / "Harvix_Greenhouse.blend")
     return p.parse_args(argv)
@@ -132,7 +166,11 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     failed = []
+    started = time.perf_counter()
     for i, seed in enumerate(todo, 1):
+        if args.budget_min is not None and time.perf_counter() - started > args.budget_min * 60:
+            print(f"[generate] time budget used up; {len(todo) - i + 1} seeds left", flush=True)
+            break
         sample_dir = out / "_work" / stem(seed)
         shutil.rmtree(sample_dir, ignore_errors=True)
         t0 = time.perf_counter()
@@ -159,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     shutil.rmtree(out / "_work", ignore_errors=True)
+    if (out / "metadata.jsonl").exists():
+        rewrite_metadata(out / "metadata.jsonl")
     n = write_merged(out) if (out / "labels").exists() else 0
     print(f"[generate] dataset has {n} images; failed seeds: {failed or 'none'}", flush=True)
     return 1 if failed else 0

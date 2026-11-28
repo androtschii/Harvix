@@ -101,3 +101,36 @@ def test_timeout_marks_seed_failed(tmp_path, monkeypatch):
     code = generate.main(["--seeds", "0:2", "--out", str(tmp_path), "--timeout", "5"])
     assert code == 1
     assert calls == [5, 5]  # both seeds tried, the first timeout did not stop the batch
+
+
+def test_truncated_metadata_line_does_not_break_resume(tmp_path):
+    out = tmp_path / "ds"
+    out.mkdir()
+    meta = out / "metadata.jsonl"
+    meta.write_text('{"seed": 4}\n{"seed": 5, "cam', encoding="utf-8")  # killed mid-write
+    assert generate.done_seeds(meta) == {4}
+
+    sample = out / "_work" / "000006"
+    sample.mkdir(parents=True)
+    (sample / "metadata.json").write_text(json.dumps({"seed": 6}))
+    collect_sample(out, sample, 6)
+    assert set(generate.read_metadata(meta)) == {4, 6}
+
+    generate.rewrite_metadata(meta)
+    lines = meta.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["seed"] for line in lines] == [4, 6]
+
+
+def test_budget_stops_before_starting_new_seeds(tmp_path, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(generate.subprocess, "run", lambda *a, **k: calls.append(a))
+    code = generate.main(["--seeds", "0:3", "--out", str(tmp_path), "--budget-min", "0"])
+    assert calls == []
+    assert code == 0  # unfinished seeds are not failures; a re-run picks them up
+    assert "budget" in capsys.readouterr().out
+
+
+def test_blender_reports_script_errors_in_exit_code(tmp_path):
+    cmd = generate.blender_cmd(parse_args(["--seeds", "1", "--out", str(tmp_path)]), 1, tmp_path)
+    assert cmd.index("--python-exit-code") < cmd.index("--python")
+    assert cmd[cmd.index("--python-exit-code") + 1] == "1"

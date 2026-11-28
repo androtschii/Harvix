@@ -152,3 +152,16 @@ def test_ripe_flag_agrees_with_stored_rounded_value():
     (a,) = build_annotations(ids, [t], image_id=1)
     assert a["ripeness"] == 0.8
     assert a["ripe"] is True
+
+
+def test_ripeness_clamps_each_vertex_like_the_shader():
+    # 0.5 and 1.0 shifted by +0.1 paint as 0.6 and 1.0 (mean 0.8); clamping the mean gave 0.85.
+    assert ripeness(np.array([0.5, 1.0]), 0.0, 0.1) == pytest.approx(0.8)
+    assert ripeness(np.array([0.05, 0.4]), -0.2, 0.0) == pytest.approx(0.1)
+
+
+def test_cut_point_just_outside_the_image_is_none():
+    depth = np.full((10, 10), 2.0)
+    assert cut_point_visible(depth, (-0.6, 5.0), 2.0) is None
+    assert cut_point_visible(depth, (5.0, -0.2), 2.0) is None
+    assert cut_point_visible(depth, (0.2, 5.0), 2.0) is True

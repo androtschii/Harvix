@@ -276,3 +276,10 @@ def test_apply_pose_raises_when_drivers_stay_stale(monkeypatch, spec):
     with pytest.raises(RuntimeError, match="left_elbow"):
         apply_pose(root, {"left_elbow": 0.5}, spec)
     assert len(updated) == 3  # retried before giving up
+
+
+def test_apply_pose_refuses_to_verify_nothing(monkeypatch, spec):
+    root = _Tagged("Renamed_root")  # no joint links match this name
+    _mock_bpy(monkeypatch, {}, {})
+    with pytest.raises(RuntimeError, match="No joint links"):
+        apply_pose(root, {"left_elbow": 0.5}, spec)
