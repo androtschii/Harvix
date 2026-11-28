@@ -70,6 +70,10 @@ Each COCO annotation has:
 - `cut_point_cam` and `center_cam` — OpenCV camera frame, metres;
 - `cut_point_tcp` — the arm's cut-TCP frame.
 
+**Two camera conventions.** `K` and the `*_cam` labels use the OpenCV frame: x right, y down, z forward.
+`metadata.camera.world_from_cam` is the Blender camera pose: the camera looks down −Z and +Y is up. To map
+an OpenCV-frame point to world, use `world_from_cam @ diag(1, −1, −1, 1)`.
+
 ## Layout
 
 | Path | Purpose |
