@@ -1,28 +1,86 @@
 # Harvix synthetic dataset
 
-Synthetic training data for the Harvix dual-arm tomato-harvesting robot, rendered headless
-from the provided Venlo glasshouse scene with Blender.
+Synthetic training data for the Harvix dual-arm tomato-harvesting robot, rendered headless from the provided
+Venlo glasshouse scene with Blender. Each sample is a 640x480 image from a camera on the robot's arm. Its
+labels describe tomato trusses: instance masks, ripeness, the 3D cut point on the peduncle, and depth.
 
-> Work in progress. Sections below are filled in as the pipeline lands.
+- **Write-up (2 pages):** [`docs/WRITEUP.md`](docs/WRITEUP.md)
+- **Decisions and assumptions:** [`docs/DECISIONS.md`](docs/DECISIONS.md)
+- **Scene findings:** [`docs/SCENE_NOTES.md`](docs/SCENE_NOTES.md)
+- **Timings:** [`docs/benchmark.md`](docs/benchmark.md)
+- **Sample dataset (30 samples, validated):** [`dataset_sample/`](dataset_sample/), with its
+  [`report.md`](dataset_sample/report.md) and label overlays in `dataset_sample/overlays/`
 
 ## Requirements
 
-- Blender 5.2 or newer (tested with 5.3.0), available as `blender` or via `BLENDER` env var
-- Python 3.11+ with `pytest` and `ruff` for the non-Blender checks
+- Blender 5.2 or newer (tested with 5.3.0). It is called as `blender`, or pass `--blender <path>`.
+- Python 3.11+ with `numpy` and `pillow`. Add `pytest` and `ruff` for the checks.
 
-## Setup
+## Setup from a clean checkout
 
-1. Clone this repository.
-2. Copy the files from the take-home package `assets/` folder into `assets/`
-   (`Harvix_Greenhouse.blend`, `Harvix_Robot.blend`, `robot_spec.json`).
-   The `.blend` files are 90-145 MB and are not stored in git.
+```bash
+git clone https://github.com/androtschii/Harvix.git && cd Harvix
+# copy Harvix_Greenhouse.blend (and Harvix_Robot.blend) from the take-home package into assets/
+pip install numpy pillow pytest ruff
+python -m pytest -q          # pure-Python checks, no Blender needed
+```
+
+The `.blend` files are 90–145 MB and are not stored in git. `assets/robot_spec.json` is.
+
+## Generate and check a dataset
+
+```bash
+python src/generate.py --seeds 0:30 --out out/dataset          # ~95 s per sample on a laptop CPU
+python src/validate.py out/dataset --overlays 8                  # exit code 1 if any check fails
+```
+
+- One seed gives one reproducible sample.
+- A re-run skips seeds that are already done, and a failed or hung seed (`--timeout`, default 30 min) does
+  not stop the batch.
+- Useful flags:
+  - `--side left|right|alternate` — which arm's camera;
+  - `--radius 2.0` — label range in metres;
+  - `--samples 32` — Cycles samples;
+  - `--device CPU|CUDA|OPTIX`.
+
+On a GPU, run [`kaggle/render_gpu.py`](kaggle/render_gpu.py) as a Kaggle kernel with the `.blend` files
+attached as a dataset (`kaggle kernels push -p kaggle`). It downloads Blender, clones this repo, then runs
+the same two commands with `--device CUDA`.
+
+One sample can also be rendered directly in Blender:
+`blender -b assets/Harvix_Greenhouse.blend --python src/annotate.py -- --seed 7 --out out/s7`.
+
+## Output format
+
+| Path | Content |
+|---|---|
+| `images/000007.png` | RGB, 640x480 |
+| `masks/000007.png` | truss instance ids as colours (`annotate.decode_ids`), 0 = background |
+| `depth/000007.png` | uint16 depth in millimetres along the camera axis, 0 = no hit |
+| `labels/000007.json` | COCO for that one sample |
+| `annotations.json` | merged COCO, category `truss` |
+| `metadata.jsonl` | one line per sample: camera K and pose, joints, robot pose, random draws, all trusses |
+
+Each COCO annotation has:
+
+- standard fields: `segmentation` (RLE), `bbox`, `area`;
+- `truss_id`;
+- `ripeness` (0–1) and `ripe` (≥ 0.8);
+- `cut_point_px` and `cut_point_visible`;
+- `cut_point_cam` and `center_cam` — OpenCV camera frame, metres;
+- `cut_point_tcp` — the arm's cut-TCP frame.
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `assets/` | Scene files and `robot_spec.json` (blends git-ignored) |
-| `src/` | Pipeline scripts, run inside `blender -b` |
-| `tests/` | Unit tests for the pure-Python parts |
-| `docs/` | Assignment, decisions, benchmarks, write-up |
-| `ai_logs/` | Raw, unedited AI session exports (required by the assignment) |
+| `src/robot_control.py` | pose the robot through `q_<joint>` on the root, within spec limits |
+| `src/robot_camera.py` | camera on the arm's camera link, intrinsics, projection |
+| `src/randomize.py` | seeded robot, arm, light and ripeness randomization |
+| `src/annotate.py` | one sample: realize near trusses, render RGB + depth + ID mask, write labels |
+| `src/generate.py` | batch driver (plain Python, one Blender process per seed) |
+| `src/validate.py` | consistency checks, statistics, overlays (plain Python) |
+| `src/bench_render.py`, `kaggle/` | render timing, Kaggle GPU runner |
+| `src/inspect_scene.py` | read-only scene inventory used for `docs/SCENE_NOTES.md` |
+| `tests/` | unit tests for everything that does not need Blender |
+| `ai_logs/` | raw, unedited AI session exports |
