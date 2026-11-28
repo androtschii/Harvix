@@ -32,7 +32,10 @@ def parse_args():
     p.add_argument("--samples", type=int, default=32)
     p.add_argument("--frames", type=int, default=3)
     p.add_argument("--out-dir", required=True)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.frames < 1:
+        p.error("--frames must be at least 1")
+    return args
 
 
 def peak_rss_gb():
@@ -59,7 +62,6 @@ def main():
         devices = setup_cycles_device(args.device)
         scene.cycles.samples = args.samples
         scene.cycles.use_denoising = True
-        scene.cycles.denoiser = "OPTIX" if args.device == "OPTIX" else "OPENIMAGEDENOISE"
 
     out = Path(args.out_dir).resolve()  # bpy resolves relative render paths against the drive root
     out.mkdir(parents=True, exist_ok=True)
@@ -76,7 +78,7 @@ def main():
         "blender": bpy.app.version_string,
         "host": platform.node(),
         "engine": args.engine,
-        "device": args.device,
+        "device": args.device if args.engine == "CYCLES" else None,
         "devices_used": devices,
         "camera": args.camera,
         "resolution": [args.width, args.height],

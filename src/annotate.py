@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import random
 import struct
 import sys
@@ -117,9 +118,13 @@ def bbox_xywh(mask: np.ndarray) -> list[int]:
     ]
 
 
-def ripeness(template_mean: float, shift: float, offset: float) -> float:
-    """Matches the shader: clamp(ripe + offset + shift), averaged over the truss's fruit."""
-    return min(1.0, max(0.0, template_mean + offset + shift))
+def ripeness(fruit_ripe, shift: float, offset: float) -> float:
+    """Mean over the truss's fruit vertices of clamp(ripe + offset + shift), as the shader paints.
+
+    The shader clamps each vertex, so clamping the mean instead would overstate trusses near 0 or 1.
+    """
+    vals = np.asarray(fruit_ripe, dtype=np.float64)
+    return float(np.clip(vals + offset + shift, 0.0, 1.0).mean())
 
 
 def cut_point_visible(depth_m: np.ndarray, uv, z: float, tol: float = CUT_VISIBLE_TOL_M):
@@ -130,7 +135,7 @@ def cut_point_visible(depth_m: np.ndarray, uv, z: float, tol: float = CUT_VISIBL
     if uv is None or z <= 0:
         return None
     h, w = depth_m.shape
-    u, v = int(uv[0]), int(uv[1])
+    u, v = math.floor(uv[0]), math.floor(uv[1])  # int() would pull -0.6 into column 0
     if not (0 <= u < w and 0 <= v < h):
         return None
     win = depth_m[max(v - 1, 0) : v + 2, max(u - 1, 0) : u + 2]
@@ -188,7 +193,7 @@ def _template_stats(mesh) -> dict:
         mesh.attributes["ripe"].data.foreach_get("value", ripe)
     fruit_idx = sorted(fruit)
     return {
-        "ripe_mean": float(ripe[fruit_idx].mean()) if fruit_idx else 0.0,
+        "fruit_ripe": ripe[fruit_idx] if fruit_idx else np.zeros(1),
         "stalk": co[sorted(stalk)] if stalk else co,
         "center": (co.min(0) + co.max(0)) / 2,
     }
@@ -307,7 +312,7 @@ def realize(plants: dict, seed: int, ripe_shift: float, cam, tcp, K) -> list[dic
                     "id": tid,
                     "plant": int(plant),
                     "template": name,
-                    "ripeness": ripeness(st["ripe_mean"], ripe_shift, offset),
+                    "ripeness": ripeness(st["fruit_ripe"], ripe_shift, offset),
                     "cut_point_px": [round(v, 2) for v in uv] if uv else None,
                     "cut_point_cam": [round(v, 4) for v in cut_cam],
                     "center_cam": [round(v, 4) for v in blender_to_opencv(to_cam @ _vec(center_w))],
@@ -331,6 +336,7 @@ def setup_cycles_device(device: str) -> list[str]:
     scene = bpy.context.scene
     if device == "CPU":
         scene.cycles.device = "CPU"
+        scene.cycles.denoiser = "OPENIMAGEDENOISE"
         return ["CPU"]
     prefs = bpy.context.preferences.addons["cycles"].preferences
     prefs.compute_device_type = device
@@ -343,6 +349,8 @@ def setup_cycles_device(device: str) -> list[str]:
     if not used:
         raise SystemExit(f"no {device} device found: {[(d.name, d.type) for d in prefs.devices]}")
     scene.cycles.device = "GPU"
+    # Same denoiser choice for the pipeline and bench_render.py, so timings are comparable.
+    scene.cycles.denoiser = "OPTIX" if device == "OPTIX" else "OPENIMAGEDENOISE"
     return used
 
 
