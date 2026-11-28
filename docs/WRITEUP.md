@@ -11,8 +11,8 @@ Each sample is one image from a camera mounted on the arm's camera link (`H01_DE
 
 - **RGB** (Cycles, 32 spp + denoiser) and **depth** (16-bit PNG, mm, planar);
 - per visible truss: **instance mask** (COCO RLE), box, **ripeness** (float 0–1 plus a `ripe` flag at 0.8,
-  where the scene's fruit colour ramp turns red), the **3D cut point** (top of the peduncle) in the camera
-  and cut-TCP frames, its pixel and whether it is itself visible, and the truss centre;
+  where the scene's fruit colour ramp turns red), the **3D cut point** (on the peduncle, 2 cm from the stem)
+  in the camera and cut-TCP frames, its pixel and whether it is itself visible, and the truss centre;
 - `metadata.jsonl`: camera intrinsics and pose, all 21 joint values, robot lane and position, every random
   draw, render settings.
 
@@ -20,22 +20,30 @@ Each sample is one image from a camera mounted on the arm's camera link (`H01_DE
 `validate.py` checks it and writes statistics and overlays. A 30-sample set is included; `kaggle/render_gpu.py`
 renders more on a free T4.
 
+I asked Harvix about the open points mid-way. The answers confirmed most assumptions (camera, 2 m working
+range, both arms reaching both sides, a grower-set ripeness threshold such as 80 %) and changed two things:
+the cut point moved to 2 cm from the stem, and night lighting was added.
+
 ## Decisions and trade-offs
 
 Full log in [`DECISIONS.md`](DECISIONS.md). The main ones:
 
-- **The camera is on the arm.** That is the viewpoint the deployed model sees. The real camera is unknown, so
-  I assumed a RealSense-class RGB-D sensor; all camera numbers are flags and stored per sample.
+- **The camera is on the arm.** That is the viewpoint the deployed model sees. I assumed a RealSense-class
+  RGB-D sensor, and Harvix confirmed it. All camera numbers are flags and stored per sample.
 - **Labels come from realized trusses.** The crop is Geometry Nodes instances, so object IDs cannot separate
   trusses. Near the camera (default 2 m) I turn each truss of an affected plant into a linked duplicate
   (shared mesh, no copy) and hide that plant in the instancer. **Trade-off:** trusses beyond the radius are
-  rendered but unlabelled.
+  rendered but unlabelled. Harvix filters out everything beyond 2 m anyway.
 - **Masks from a second Workbench pass.** It uses a flat colour per truss, black elsewhere and no
   anti-aliasing, so masks are exact, respect occlusion and take ~3 s. That is simpler and faster than a
   compositor ID pass.
-- **Realistic randomization only:** rail lane and position along the row (root only), arm pose in a working
-  envelope facing a crop wall, sun, sky, exposure, ripeness shift per sample plus per truss. The ripeness
-  offset feeds the shader and the label from the same sum, so colour and label agree.
+- **Realistic randomization only:**
+  - rail lane and position along the row (root only);
+  - arm pose in a working envelope facing a crop wall;
+  - sun, sky and exposure;
+  - night work in 30 % of samples, under sodium or LED fixtures;
+  - a ripeness shift per sample plus an offset per truss. The offset feeds the shader and the label from
+    the same sum, so colour and label agree.
 - **The robot stays as built.** Poses go only through `q_<joint>` on the root, within `robot_spec.json`
   limits.
 - **Compute.** The laptop has no usable GPU: about 95 s per sample. A Kaggle T4 rendered the first frame
@@ -46,12 +54,11 @@ Full log in [`DECISIONS.md`](DECISIONS.md). The main ones:
 **Left out on purpose:**
 
 - single-fruit labels;
-- amodal masks;
+- amodal masks (Harvix: nice to have, not required);
 - grasp or trajectory labels;
 - video;
 - physics (leaves pushed by the arm);
-- pests and diseases;
-- night operation under supplementary lighting.
+- pests and diseases.
 
 Each needs assets, rendering budget or a model target that the brief did not ask for first. Collision
 checks between arm and canopy are also not done.
@@ -80,10 +87,10 @@ checks between arm and canopy are also not done.
 
 ## What I would do with another month
 
-- **Ask first.** Camera model and mount, cut-point definition, working range, ripeness scale and class
-  balance. These change labels more than any rendering work.
-- **Scale on GPU.** Thousands of samples, then the sim-to-real loop above, with the real-data score as the
-  number to improve.
+- **Scale on GPU** (Harvix offered Nvidia Brev). Thousands of samples, then the sim-to-real loop above, with
+  the real-data score as the number to improve.
+- **Match the class balance to the field.** The share of ripe trusses on a real harvest pass sets the
+  ripeness shift range.
 - **Label what the robot needs next:**
   - far trusses as "ignore" instead of background;
   - amodal masks;
@@ -91,7 +98,7 @@ checks between arm and canopy are also not done.
   - peduncle segmentation.
 - **Close realism gaps:**
   - collision-free arm poses from a planner;
-  - HPS/LED night lighting;
+  - lamp layouts and spectra measured in a real greenhouse;
   - camera noise, motion blur and exposure from the real sensor;
   - ripeness distribution from field data.
 - **Stereo or both-arm views,** if the robot uses them.
