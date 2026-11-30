@@ -2,7 +2,9 @@
 
 Synthetic training data for the Harvix dual-arm tomato-harvesting robot, rendered headless from the provided
 Venlo glasshouse scene with Blender. Each sample is a 640x480 image from a camera on the robot's arm. Its
-labels describe tomato trusses: instance masks, ripeness, the 3D cut point on the peduncle, and depth.
+labels describe tomato trusses: instance masks, ripeness, the 3D cut point on the peduncle (2 cm from the stem),
+and depth. Scenes vary robot position, arm pose, daylight and, in 30 % of samples, night work under sodium or LED
+grow lights.
 
 - **Write-up (2 pages):** [`docs/WRITEUP.md`](docs/WRITEUP.md)
 - **Decisions and assumptions:** [`docs/DECISIONS.md`](docs/DECISIONS.md)
