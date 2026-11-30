@@ -74,9 +74,9 @@ checks between arm and canopy are also not done.
 2. **Visual review (done).** Overlays show mask outlines, cut points and ripeness on the image. Trusses
    labelled 0.0–0.1 look green, 0.5–0.7 orange, 0.83–0.98 red.
 3. **Distribution checks (in the report).** Trusses per image, ripe share, size, cut-point visibility, and
-   lane, side and light coverage. In the 30-sample set (946 trusses, 31 per image):
+   lane, side and light coverage. In the 30-sample set (946 trusses, 31 per image, 7 night frames):
    - only 5 % of trusses are ripe, set by the ripeness shift range;
-   - 69 % of cut points are visible;
+   - 68 % of cut points are visible;
    - frames with a low, down-tilted arm show mostly the gutter.
    All three should be matched to real harvest conditions.
 4. **The test that matters: sim-to-real.**
