@@ -101,4 +101,4 @@ millimetres (no EXR, so any tool can read it).
 | Arms and sides | Both arms reach both sides | Each arm picks either wall at random (unchanged) |
 | Night lighting | A plus | Added to D4 (#14) |
 | Occlusion / amodal labels | Nice to have, not required | Visible parts only (D3) |
-| Dataset size, compute | As many as we see fit; Nvidia Brev cloud GPUs offered | Larger run on Brev; the code is ready (`--device CUDA`) |
+| Dataset size, compute | As many as we see fit; Nvidia Brev cloud GPUs offered | Done: 976 samples on a Brev T4 in 4 h for about $2.80 (`brev/brev_run.sh`) |

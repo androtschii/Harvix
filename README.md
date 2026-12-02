@@ -12,6 +12,9 @@ grow lights.
 - **Timings:** [`docs/benchmark.md`](docs/benchmark.md)
 - **Sample dataset (30 samples, validated):** [`dataset_sample/`](dataset_sample/), with its
   [`report.md`](dataset_sample/report.md) and label overlays in `dataset_sample/overlays/`
+- **Full dataset (976 samples, 28,587 trusses, validated):** `harvix_dataset.tar.gz`, 1.0 GB, shared as a
+  separate download because it is too large for git. Same layout as `dataset_sample/`.
+  SHA-256 `176bfe9ccd14e3db193a2d7275c18d99701b6b06cfb371c766d1e2e582d32b86`.
 
 ## Requirements
 
@@ -45,9 +48,19 @@ python src/validate.py out/dataset --overlays 8                  # exit code 1 i
   - `--samples 32` — Cycles samples;
   - `--device CPU|CUDA|OPTIX`.
 
-On a GPU, run [`kaggle/render_gpu.py`](kaggle/render_gpu.py) as a Kaggle kernel with the `.blend` files
-attached as a dataset (`kaggle kernels push -p kaggle`). It downloads Blender, clones this repo, then runs
-the same two commands with `--device CUDA`.
+On a Linux GPU machine (the full set was made on an Nvidia Brev T4), copy the repo with `assets/*.blend`
+and use [`brev/brev_run.sh`](brev/brev_run.sh):
+
+```bash
+bash brev/brev_run.sh setup        # Blender 5.3 and system libraries
+bash brev/brev_run.sh test         # 3 samples, about 21 s each on a T4
+bash brev/brev_run.sh run 240 2    # 2 workers in the background for 4 hours: ~245 samples per hour
+bash brev/brev_run.sh status
+bash brev/brev_run.sh pack         # merge, validate, harvix_dataset.tar.gz
+```
+
+[`kaggle/render_gpu.py`](kaggle/render_gpu.py) does the same as a Kaggle kernel (`kaggle kernels push -p
+kaggle`), but the free GPU queue was not reliable.
 
 One sample can also be rendered directly in Blender:
 `blender -b assets/Harvix_Greenhouse.blend --python src/annotate.py -- --seed 7 --out out/s7`.
@@ -87,6 +100,7 @@ an OpenCV-frame point to world, use `world_from_cam @ diag(1, −1, −1, 1)`.
 | `src/generate.py` | batch driver (plain Python, one Blender process per seed) |
 | `src/validate.py` | consistency checks, statistics, overlays (plain Python) |
 | `src/bench_render.py`, `kaggle/` | render timing, Kaggle GPU runner |
+| `brev/brev_run.sh` | GPU batch on a Linux machine: setup, parallel workers, pack |
 | `src/inspect_scene.py` | read-only scene inventory used for `docs/SCENE_NOTES.md` |
 | `tests/` | unit tests for everything that does not need Blender |
 | `ai_logs/` | raw, unedited AI session exports |

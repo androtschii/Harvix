@@ -17,8 +17,9 @@ Each sample is one image from a camera mounted on the arm's camera link (`H01_DE
   draw, render settings.
 
 `generate.py` renders a batch (one Blender process per seed, resumable, one seed = one reproducible sample),
-`validate.py` checks it and writes statistics and overlays. A 30-sample set is included; `kaggle/render_gpu.py`
-renders more on a free T4.
+`validate.py` checks it and writes statistics and overlays. A 30-sample set is in the repository. A
+976-sample set (28,587 labelled trusses, 1.0 GB) was rendered on an Nvidia Brev T4 with `brev/brev_run.sh`
+and is shared as a separate download.
 
 I asked Harvix about the open points mid-way. The answers confirmed most assumptions (camera, 2 m working
 range, both arms reaching both sides, a grower-set ripeness threshold such as 80 %) and changed two things:
@@ -46,10 +47,10 @@ Full log in [`DECISIONS.md`](DECISIONS.md). The main ones:
     the same sum, so colour and label agree.
 - **The robot stays as built.** Poses go only through `q_<joint>` on the root, within `robot_spec.json`
   limits.
-- **Compute.** The laptop has no usable GPU: about 95 s per sample. A Kaggle T4 rendered the first frame
-  8x faster (15 s vs 123 s), but the session was cancelled and later ones sat in the queue. So the
-  included set is small and rendered on CPU, and the code is ready to scale on GPU unchanged.
-  See [`benchmark.md`](benchmark.md).
+- **Compute.** The laptop has no usable GPU: about 95 s per sample. Kaggle's free T4 queue was not
+  reliable, so the large set ran on Nvidia Brev, which Harvix offered. A T4 with two parallel workers
+  gives about 245 samples per hour, roughly $2.70 per 1,000. The code is the same as on CPU, only with
+  `--device CUDA`. See [`benchmark.md`](benchmark.md).
 
 **Left out on purpose:**
 
@@ -70,13 +71,16 @@ checks between arm and canopy are also not done.
    - It also checks that projected 3D truss centres land on their masks. This caught a real bug:
      about one run in four, some joint drivers stayed stale, so labels described a different arm pose than
      the render (113 px off).
-   - The fix verifies every joint after posing, and the check now guards every batch.
+   - The fix verifies every joint after posing, and the check now guards every batch. In the 977-sample
+     Brev run one sample still slipped through with a smaller offset (−6, +14 px). The check caught it and
+     I dropped it. The fix makes the race rare but does not remove it.
 2. **Visual review (done).** Overlays show mask outlines, cut points and ripeness on the image. Trusses
    labelled 0.0–0.1 look green, 0.5–0.7 orange, 0.83–0.98 red.
 3. **Distribution checks (in the report).** Trusses per image, ripe share, size, cut-point visibility, and
-   lane, side and light coverage. In the 30-sample set (946 trusses, 31 per image, 7 night frames):
-   - only 5 % of trusses are ripe, set by the ripeness shift range;
-   - 68 % of cut points are visible;
+   lane, side and light coverage. In the 976-sample set (28,587 trusses, 29 per image, 30 % night,
+   42 lanes, both arms equally):
+   - only 8 % of trusses are ripe, set by the ripeness shift range;
+   - 69 % of cut points are visible;
    - frames with a low, down-tilted arm show mostly the gutter.
    All three should be matched to real harvest conditions.
 4. **The test that matters: sim-to-real.**
@@ -87,8 +91,10 @@ checks between arm and canopy are also not done.
 
 ## What I would do with another month
 
-- **Scale on GPU** (Harvix offered Nvidia Brev). Thousands of samples, then the sim-to-real loop above, with
-  the real-data score as the number to improve.
+- **Scale further on GPU.** Tens of thousands of samples cost tens of dollars on Brev. Then run the
+  sim-to-real loop above, with the real-data score as the number to improve.
+- **Remove the driver race at its source,** for example by setting joint matrices directly instead of
+  relying on driver evaluation, so no sample has to be dropped.
 - **Match the class balance to the field.** The share of ripe trusses on a real harvest pass sets the
   ripeness shift range.
 - **Label what the robot needs next:**
@@ -105,9 +111,9 @@ checks between arm and canopy are also not done.
 
 ## Time and AI usage
 
-About 15 hours over the week.
+About 15 hours of my time over the week, plus about 4.5 unattended GPU hours on Brev ($2.80).
 
-- **Claude Code** (Claude) did the planning, wrote the code and ran Blender.
+- **Claude Code** (Claude) did the planning, wrote the code, ran Blender and drove the Brev batch.
 - **Google Antigravity CLI** wrote step 3 (`robot_control.py`) under review. After that its headless mode
   could not write files, so later steps were written in Claude Code after a short write test each time.
 
