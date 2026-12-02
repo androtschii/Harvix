@@ -19,7 +19,7 @@ Each sample is one image from a camera mounted on the arm's camera link (`H01_DE
 `generate.py` renders a batch (one Blender process per seed, resumable, one seed = one reproducible sample),
 `validate.py` checks it and writes statistics and overlays. A 30-sample set is in the repository. A
 976-sample set (28,587 labelled trusses, 1.0 GB) was rendered on an Nvidia Brev T4 with `brev/brev_run.sh`
-and is on [Google Drive](https://drive.google.com/drive/folders/1h5DweQ4uJiW9IWOuNY0QDUGZtRYM2gOS).
+and is on [Google Drive](https://drive.google.com/file/d/1RDuNgFPnjD2f6tLYcR9t4K_d8zfEsp26/view).
 
 I asked Harvix about the open points mid-way. The answers confirmed most assumptions (camera, 2 m working
 range, both arms reaching both sides, a grower-set ripeness threshold such as 80 %) and changed two things:
