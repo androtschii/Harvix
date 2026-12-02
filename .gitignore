@@ -7,6 +7,8 @@ assets/*.glb
 out/
 dataset_full/
 *.exr
+harvix_dataset.tar.gz
+run_*.log
 
 # Python
 __pycache__/
