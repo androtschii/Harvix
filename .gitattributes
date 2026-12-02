@@ -3,3 +3,4 @@
 *.glb binary
 *.png binary
 *.exr binary
+ai_logs/**/*.jsonl -text
