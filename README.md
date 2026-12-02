@@ -12,7 +12,7 @@ grow lights.
 - **Timings:** [`docs/benchmark.md`](docs/benchmark.md)
 - **Sample dataset (30 samples, validated):** [`dataset_sample/`](dataset_sample/), with its
   [`report.md`](dataset_sample/report.md) and label overlays in `dataset_sample/overlays/`
-- **Full dataset (976 samples, 28,587 trusses, validated):** [`harvix_dataset.tar.gz`](https://drive.google.com/drive/folders/1h5DweQ4uJiW9IWOuNY0QDUGZtRYM2gOS), 1.0 GB, on Google Drive
+- **Full dataset (976 samples, 28,587 trusses, validated):** [`harvix_dataset.tar.gz`](https://drive.google.com/file/d/1RDuNgFPnjD2f6tLYcR9t4K_d8zfEsp26/view), 1.0 GB, on Google Drive
   because it is too large for git. Same layout as `dataset_sample/`.
   SHA-256 `176bfe9ccd14e3db193a2d7275c18d99701b6b06cfb371c766d1e2e582d32b86`.
 
