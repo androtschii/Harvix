@@ -11,3 +11,7 @@ Raw exports of every AI session used for this assignment, unedited, including de
 | `antigravity/ping*.jsonl` | Antigravity CLI | write tests before later steps |
 
 The Claude Code files are JSON lines as Claude Code stores them, one event per line.
+
+**Note on a credential in the logs.** In the first session I pasted a Kaggle API token into the chat by
+mistake (`01-first-session.jsonl`). I revoked it right away and created a new one, so the token in the log
+no longer works. I left the log unedited, as the assignment asks.
